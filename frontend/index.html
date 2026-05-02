@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="CineRAG — Intelligent film discovery powered by hybrid RAG retrieval. Search 5000+ films with natural language." />
+  <title>CineRAG — Intelligent Film Discovery</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ── Ambient Background ─────────────────────────────────────────── -->
+  <div class="bg-orbs" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <!-- ── Header ─────────────────────────────────────────────────────── -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-icon">🎬</span>
+        <span class="logo-text">Cine<span class="logo-accent">RAG</span></span>
+        <span class="logo-badge">HYBRID RAG</span>
+      </div>
+      <nav class="header-nav">
+        <a href="#search-section" class="nav-link">Search</a>
+        <a href="#benchmark-section" class="nav-link">Benchmark</a>
+        <a href="http://localhost:8000/docs" target="_blank" class="nav-link">API Docs</a>
+        <a href="http://localhost:8000/health" target="_blank" class="status-pill" id="health-pill">
+          <span class="status-dot"></span>
+          <span id="health-text">Checking...</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ── Hero ───────────────────────────────────────────────────────── -->
+  <section class="hero">
+    <div class="hero-inner">
+      <div class="hero-eyebrow">Powered by Qdrant · BM25 · Cross-Encoder · Groq LLM</div>
+      <h1 class="hero-title">
+        Find Films <span class="hero-gradient">Intelligently</span>
+      </h1>
+      <p class="hero-subtitle">
+        Describe what you're looking for in plain language. CineRAG uses hybrid semantic retrieval,
+        BM25 keyword search, cross-encoder reranking, and LLM synthesis to find exactly what you mean.
+      </p>
+
+      <!-- ── Search Bar ─────────────────────────────────────────────── -->
+      <div class="search-container" id="search-section">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input
+            type="text"
+            id="search-input"
+            class="search-input"
+            placeholder='Try "mind-bending Korean thrillers" or "slow-burn sci-fi like Arrival"'
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button class="search-btn" id="search-btn" onclick="handleSearch()">
+            <span class="btn-text">Search</span>
+            <span class="btn-icon">→</span>
+          </button>
+        </div>
+
+        <div class="search-options">
+          <div class="option-group">
+            <label class="option-label">Mode</label>
+            <div class="mode-tabs">
+              <button class="mode-tab" data-mode="naive" onclick="setMode('naive')">Naive</button>
+              <button class="mode-tab active" data-mode="hybrid" onclick="setMode('hybrid')">Hybrid ✦</button>
+              <button class="mode-tab" data-mode="semantic" onclick="setMode('semantic')">Semantic</button>
+            </div>
+          </div>
+          <div class="option-group">
+            <label class="option-label">Results</label>
+            <select class="results-select" id="top-k-select">
+              <option value="3">3 films</option>
+              <option value="5" selected>5 films</option>
+              <option value="8">8 films</option>
+              <option value="10">10 films</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Suggestion chips -->
+        <div class="suggestions">
+          <span class="suggestions-label">Try:</span>
+          <button class="chip" onclick="fillQuery('mind-bending psychological thrillers like Inception')">
+            mind-bending thrillers like Inception
+          </button>
+          <button class="chip" onclick="fillQuery('emotional Korean films with twist endings')">
+            emotional Korean twist films
+          </button>
+          <button class="chip" onclick="fillQuery('slow-burn atmospheric horror')">
+            slow-burn atmospheric horror
+          </button>
+          <button class="chip" onclick="fillQuery('sci-fi films about artificial intelligence')">
+            AI sci-fi films
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Results Section ────────────────────────────────────────────── -->
+  <main class="results-section" id="results-section" style="display:none;">
+    <div class="results-inner">
+
+      <!-- Loading skeleton -->
+      <div class="loading-state" id="loading-state" style="display:none;">
+        <div class="loading-spinner"></div>
+        <div class="loading-steps" id="loading-steps">
+          <div class="loading-step active" id="step-semantic">🔍 Semantic retrieval...</div>
+          <div class="loading-step" id="step-bm25">📝 BM25 keyword search...</div>
+          <div class="loading-step" id="step-fusion">⚡ RRF fusion...</div>
+          <div class="loading-step" id="step-rerank">🎯 Cross-encoder reranking...</div>
+          <div class="loading-step" id="step-llm">🤖 LLM synthesis...</div>
+        </div>
+      </div>
+
+      <!-- Error state -->
+      <div class="error-state" id="error-state" style="display:none;">
+        <div class="error-icon">⚠️</div>
+        <div class="error-title">Search failed</div>
+        <div class="error-msg" id="error-msg">Something went wrong.</div>
+        <button class="retry-btn" onclick="handleSearch()">Retry</button>
+      </div>
+
+      <!-- Results content -->
+      <div id="results-content" style="display:none;">
+        <!-- Query header -->
+        <div class="query-header">
+          <div class="query-meta">
+            <span class="query-label">Results for:</span>
+            <span class="query-text" id="result-query"></span>
+            <span class="mode-badge" id="result-mode"></span>
+          </div>
+          <div class="latency-chips" id="latency-chips"></div>
+        </div>
+
+        <!-- LLM Answer -->
+        <div class="answer-card" id="answer-card">
+          <div class="answer-header">
+            <span class="answer-icon">🤖</span>
+            <span class="answer-title">AI Analysis</span>
+            <span class="answer-model">llama3-8b via Groq</span>
+          </div>
+          <div class="answer-text" id="answer-text"></div>
+        </div>
+
+        <!-- Film Cards -->
+        <div class="films-header">
+          <h2 class="films-title">Source Films</h2>
+          <span class="films-count" id="films-count"></span>
+        </div>
+        <div class="films-grid" id="films-grid"></div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ── Benchmark Section ──────────────────────────────────────────── -->
+  <section class="benchmark-section" id="benchmark-section">
+    <div class="benchmark-inner">
+      <div class="section-header">
+        <h2 class="section-title">📊 RAGAS Benchmark</h2>
+        <p class="section-subtitle">
+          Performance comparison across 3 retrieval configurations on 20 evaluation questions.
+        </p>
+        <button class="load-benchmark-btn" id="load-benchmark-btn" onclick="loadBenchmark()">
+          Load Results
+        </button>
+      </div>
+      <div id="benchmark-content" style="display:none;">
+        <div class="benchmark-table-wrapper">
+          <table class="benchmark-table" id="benchmark-table">
+            <thead>
+              <tr>
+                <th>Config</th>
+                <th>Faithfulness ↑</th>
+                <th>Relevancy ↑</th>
+                <th>Precision ↑</th>
+                <th>Recall ↑</th>
+                <th>Avg Latency</th>
+              </tr>
+            </thead>
+            <tbody id="benchmark-tbody"></tbody>
+          </table>
+        </div>
+        <div class="benchmark-chart" id="benchmark-chart"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Pipeline Diagram ───────────────────────────────────────────── -->
+  <section class="pipeline-section">
+    <div class="pipeline-inner">
+      <h2 class="section-title">🔄 Retrieval Pipeline</h2>
+      <div class="pipeline-flow">
+        <div class="pipe-node pipe-query">User Query</div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-node pipe-api">FastAPI</div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-parallel">
+          <div class="pipe-node pipe-semantic">Semantic<br/><small>Qdrant Dense</small></div>
+          <div class="pipe-divider">+</div>
+          <div class="pipe-node pipe-bm25">BM25<br/><small>Keyword</small></div>
+        </div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-node pipe-rrf">RRF<br/><small>Fusion</small></div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-node pipe-rerank">Reranker<br/><small>bge-base</small></div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-node pipe-llm">Groq LLM<br/><small>llama3-8b</small></div>
+        <div class="pipe-arrow">→</div>
+        <div class="pipe-node pipe-response">Response<br/><small>+ Sources</small></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Footer ─────────────────────────────────────────────────────── -->
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-logo">🎬 CineRAG</div>
+      <div class="footer-links">
+        <a href="http://localhost:8000/docs" target="_blank">API Docs</a>
+        <a href="http://localhost:6333/dashboard" target="_blank">Qdrant Dashboard</a>
+        <a href="https://smith.langchain.com" target="_blank">LangSmith</a>
+      </div>
+      <div class="footer-stack">
+        Built with Qdrant · BM25 · BAAI/bge-reranker · Groq · RAGAS
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
