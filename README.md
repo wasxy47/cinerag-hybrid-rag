@@ -1,5 +1,7 @@
 # 🎬 CineRAG — Intelligent Film Discovery Engine
 
+![CineRAG Frontend](assets/demo.png)
+
 > **Hybrid RAG retrieval** for natural-language film search. Combines semantic dense search, BM25 keyword search, RRF fusion, cross-encoder reranking, and Groq LLM to deliver sourced film recommendations with benchmark metrics.
 
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://python.org)
