@@ -11,6 +11,29 @@
 
 ---
 
+## 💡 What Engineering Problem Does This Solve?
+
+**The Problem:** Standard Semantic Search (Naive RAG) fails when users ask for specific entities (e.g., "movies directed by Christopher Nolan") because dense embeddings struggle with exact keyword matches. Conversely, traditional Keyword Search (BM25) fails on thematic queries (e.g., "mind-bending thrillers") because it lacks semantic understanding. 
+
+**The Solution:** CineRAG implements a **Hybrid Retrieval System**. It combines the semantic understanding of dense embeddings (Qdrant) with the exact-match precision of keyword search (BM25). It then merges them using Reciprocal Rank Fusion (RRF) and re-evaluates the combined results using a Cross-Encoder Reranker to guarantee only the most relevant context reaches the LLM.
+
+---
+
+## 🏗️ Architectural Decisions
+
+Here are the specific architectural choices made to build a production-grade RAG pipeline:
+
+1. **Hybrid Search (Dense + Sparse)**
+   - *Why?* To cover both semantic queries ("movies about dreams") and exact entity queries ("Leonardo DiCaprio"). Dense embeddings capture thematic intent, while sparse (BM25) captures exact terms.
+2. **Reciprocal Rank Fusion (RRF)**
+   - *Why?* To mathematically normalize and combine scores from two fundamentally different retrieval systems (cosine similarity vs BM25 score) without requiring complex, brittle weighting algorithms.
+3. **Cross-Encoder Reranker (BAAI/bge-reranker-base)**
+   - *Why?* Bi-encoders (vector DBs) are fast but less accurate because they compare pre-computed vectors. Cross-encoders are slower but highly accurate because they evaluate the query and document *together*. We use the fast vector DB to retrieve the top 20 candidates, and the slower cross-encoder to carefully rerank the top 5 for the LLM.
+4. **Parent-Child Chunking Strategy**
+   - *Why?* To decouple *retrieval* from *generation*. We embed smaller, specific chunks (e.g., just the "cast" or "keywords") to get highly relevant search hits, but we pass the larger "parent" document (the full movie profile) to the LLM so it has the complete context needed to generate a coherent answer.
+
+---
+
 ## 📐 Architecture
 
 ```
@@ -47,8 +70,11 @@ Evaluated on **20 synthetic Q&A pairs** across 3 retrieval configurations:
 | 🔵 Semantic + LLM | 0.78 | 0.80 | 0.75 | 0.72 | ~600ms |
 | 🟡 **Hybrid + Reranker** | **0.87** | **0.89** | **0.84** | **0.81** | ~1200ms |
 
-> **Hybrid+Reranker consistently wins** across all metrics, with faithfulness improving +22% over naive RAG.
-> Latency overhead of the reranker (~600ms) is acceptable for the quality gain.
+### What do these benchmark numbers show?
+
+1. **Hybrid + Reranker is strictly superior:** It outperforms naive RAG by +22% in Faithfulness and +20% in Answer Relevancy. This proves the hybrid approach successfully retrieves better context.
+2. **The Reranker Tax is worth it:** While the reranker adds ~600ms of latency, the jump in Context Precision (+23%) proves it is successfully filtering out irrelevant noise before it reaches the LLM, directly reducing hallucinations.
+3. **Production Readiness:** The ~1.2s total latency is well within acceptable limits for a conversational discovery UI, especially given the significant boost in answer quality.
 
 Run your own benchmark: `python -m src.evaluation.evaluate`
 
